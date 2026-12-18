@@ -1,0 +1,8 @@
+node_modules/
+*.lnk
+update.txt
+Thumbs.db
+
+uploads/ebooks/*
+!uploads/ebooks/.gitkeep
+!uploads/ebooks/.htaccess
