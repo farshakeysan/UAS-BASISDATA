@@ -24,7 +24,7 @@ Aplikasi perpustakaan digital berbasis PHP Native dan MySQL. Antarmuka menggunak
 
 ## Instalasi
 
-1. Salin folder project ke document root, misalnya `C:/laragon/www/perpus-comfy`.
+1. Salin folder project ke document root, misalnya `C:/laragon/www/UAS-BASISDATA`.
 2. Buat database bernama `perpustakaan`.
 3. Untuk database baru, impor **satu kali** file `database/perpustakaan.sql` yang sudah berisi seluruh struktur dan fitur.
 4. Untuk database lama yang telah memakai versi pembaruan sebelumnya, backup terlebih dahulu, lalu impor berurutan:
@@ -32,7 +32,7 @@ Aplikasi perpustakaan digital berbasis PHP Native dan MySQL. Antarmuka menggunak
    - `database/migrasi_prioritas_tinggi.sql`
 5. Atur host, username, password, dan nama database di `config/koneksi.php`.
 6. Pastikan folder `uploads/ebooks` dapat ditulis oleh PHP tetapi tidak dapat diakses langsung dari web.
-7. Buka `http://localhost/perpus-comfy/` dan masuk dengan akun yang sudah terdaftar.
+7. Buka `http://localhost/UAS-BASISDATA/` dan masuk dengan akun yang sudah terdaftar.
 
 **Penting:** Jangan menjalankan migrasi yang sama dua kali. Jangan impor file migrasi terpisah jika sudah memakai `database/perpustakaan.sql` untuk instalasi baru.
 
