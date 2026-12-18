@@ -1,0 +1,18 @@
+<?php
+require_once __DIR__ . '/../../includes/library_helpers.php';
+$isStaff = in_array($_SESSION['user']['level'] ?? '', ['admin','petugas'], true);
+$books = $isStaff ? mysqli_query($koneksi, 'SELECT id_buku, judul FROM buku ORDER BY judul') : false;
+$sql = 'SELECT f.*, b.judul, b.penulis, u.nama AS nama_pengunggah FROM file_buku f JOIN buku b ON b.id_buku=f.id_buku LEFT JOIN user u ON u.id_user=f.diunggah_oleh ORDER BY b.judul, f.diunggah_pada DESC';
+$files = mysqli_query($koneksi, $sql);
+?>
+<?php include __DIR__ . '/../../includes/flash_messages.php'; ?>
+<div class="container-fluid py-2">
+  <div class="mb-3"><span class="text-uppercase text-xs font-weight-bold text-muted">KOLEKSI DIGITAL</span><h4 class="mb-0">E-book PDF &amp; EPUB</h4><p class="text-sm text-muted mb-0">Baca PDF langsung dari browser atau unduh file EPUB untuk aplikasi pembaca e-book.</p></div>
+  <?php if ($isStaff): ?><div class="card mb-3"><div class="card-body"><h6>Unggah e-book</h6><form method="post" enctype="multipart/form-data" action="../pages/ebook/upload.php" class="row g-2 align-items-end"><input type="hidden" name="csrf_token" value="<?= e(ensure_csrf_token()) ?>"><div class="col-md-5"><label class="form-label">Buku</label><select class="form-select" name="id_buku" required><option value="">Pilih judul buku</option><?php while ($book = mysqli_fetch_assoc($books)): ?><option value="<?= (int)$book['id_buku'] ?>"><?= e($book['judul']) ?></option><?php endwhile; ?></select></div><div class="col-md-5"><label class="form-label">File PDF / EPUB (maks. 25 MB)</label><input class="form-control" type="file" name="file_ebook" accept=".pdf,.epub,application/pdf,application/epub+zip" required></div><div class="col-md-2"><button class="btn btn-dark mb-0 w-100" type="submit">Unggah</button></div></form><small class="text-muted">Unggah hanya dokumen yang memang dimiliki atau diizinkan untuk didistribusikan oleh perpustakaan.</small></div></div><?php endif; ?>
+  <div class="row g-3">
+  <?php if (!$files || mysqli_num_rows($files) === 0): ?><div class="col-12"><div class="card"><div class="card-body text-center py-5"><h5>Belum ada e-book</h5><p class="text-muted mb-0">File PDF atau EPUB yang diunggah akan muncul di sini.</p></div></div></div>
+  <?php else: while ($file = mysqli_fetch_assoc($files)): ?>
+    <div class="col-xl-4 col-md-6"><article class="card h-100"><div class="card-body d-flex flex-column"><div class="d-flex justify-content-between align-items-center"><span class="badge bg-gradient-<?= $file['format']==='pdf'?'danger':'info' ?>"><?= strtoupper(e($file['format'])) ?></span><small class="text-muted"><?= number_format(((int)$file['ukuran_bytes'])/1048576, 2) ?> MB</small></div><h5 class="mt-3 mb-1"><?= e($file['judul']) ?></h5><p class="text-sm text-muted mb-2">Oleh <?= e($file['penulis']) ?></p><p class="text-xs text-muted"><?= e($file['nama_asli']) ?></p><div class="mt-auto d-flex gap-2"><a class="btn btn-sm btn-dark mb-0" href="../pages/ebook/serve.php?id=<?= (int)$file['id_file_buku'] ?>" <?= $file['format']==='pdf'?'target="_blank" rel="noopener"':'' ?>><?= $file['format']==='pdf'?'Baca PDF':'Unduh EPUB' ?></a><?php if ($isStaff): ?><form method="post" action="../pages/ebook/hapus.php" onsubmit="return confirm('Hapus file e-book ini?')"><input type="hidden" name="csrf_token" value="<?= e(ensure_csrf_token()) ?>"><input type="hidden" name="id_file_buku" value="<?= (int)$file['id_file_buku'] ?>"><button class="btn btn-sm btn-outline-danger mb-0" type="submit">Hapus</button></form><?php endif; ?></div></div></article></div>
+  <?php endwhile; endif; ?>
+  </div>
+</div>
