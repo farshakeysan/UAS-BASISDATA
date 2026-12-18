@@ -1,0 +1,34 @@
+<?php
+require_once __DIR__ . '/../../includes/library_helpers.php';
+$isStaff = in_array($_SESSION['user']['level'] ?? '', ['admin','petugas'], true);
+$userId = (int)$_SESSION['user']['id_user'];
+$rate = daily_fine_rate($koneksi);
+$settingsResult = mysqli_query($koneksi, 'SELECT masa_pinjam_hari FROM pengaturan_perpustakaan WHERE id_pengaturan=1');
+$settingsRow = $settingsResult ? mysqli_fetch_assoc($settingsResult) : null;
+$loanDuration = max(1, (int)($settingsRow['masa_pinjam_hari'] ?? 7));
+$overdueSql = "SELECT p.id_peminjaman, p.id_user, p.tanggal_pengembalian, b.judul, u.nama, u.username,
+    GREATEST(DATEDIFF(CURDATE(), p.tanggal_pengembalian), 0) AS hari_terlambat
+    FROM peminjaman p JOIN buku b ON b.id_buku=p.id_buku JOIN user u ON u.id_user=p.id_user
+    WHERE p.status_peminjaman='dipinjam' AND p.tanggal_pengembalian < CURDATE()";
+if (!$isStaff) $overdueSql .= ' AND p.id_user=' . $userId;
+$overdueSql .= ' ORDER BY p.tanggal_pengembalian ASC';
+$overdueLoans = mysqli_query($koneksi, $overdueSql);
+$fineSql = "SELECT d.*, p.tanggal_peminjaman, p.tanggal_pengembalian, b.judul, u.nama, u.username, petugas.nama AS nama_petugas
+    FROM denda d JOIN peminjaman p ON p.id_peminjaman=d.id_peminjaman
+    JOIN buku b ON b.id_buku=p.id_buku JOIN user u ON u.id_user=d.id_user
+    LEFT JOIN user petugas ON petugas.id_user=d.diproses_oleh";
+if (!$isStaff) $fineSql .= ' WHERE d.id_user=' . $userId;
+$fineSql .= " ORDER BY FIELD(d.status,'belum_bayar','lunas','dibebaskan'), d.dibuat_pada DESC";
+$fines = mysqli_query($koneksi, $fineSql);
+?>
+<?php include __DIR__ . '/../../includes/flash_messages.php'; ?>
+<div class="container-fluid py-2">
+  <div class="d-flex justify-content-between flex-wrap gap-2 mb-3"><div><span class="text-uppercase text-xs font-weight-bold text-muted">ADMINISTRASI KETERLAMBATAN</span><h4 class="mb-0"><?= $isStaff ? 'Denda Peminjaman' : 'Denda Saya' ?></h4><p class="text-sm text-muted mb-0">Denda dihitung per hari setelah batas pengembalian dan dicatat saat buku dikembalikan.</p></div><span class="badge bg-gradient-dark align-self-start">Tarif <?= e(idr($rate)) ?>/hari</span></div>
+  <?php if ($isStaff): ?><div class="card mb-3"><div class="card-body"><form method="post" action="../pages/denda/aksi.php" class="row g-2 align-items-end"><input type="hidden" name="csrf_token" value="<?= e(ensure_csrf_token()) ?>"><input type="hidden" name="aksi" value="atur_tarif"><div class="col-md-5"><label class="form-label">Tarif denda per hari (Rupiah)</label><input class="form-control" type="number" name="tarif_per_hari" min="0" max="1000000" step="500" value="<?= e((string)$rate) ?>" required></div><div class="col-md-3"><label class="form-label">Lama pinjam default (hari)</label><input class="form-control" type="number" name="masa_pinjam_hari" min="1" max="90" value="<?= $loanDuration ?>" required></div><div class="col-md-2"><button class="btn btn-dark mb-0 w-100" type="submit">Simpan</button></div><div class="col-md-2"><small class="text-muted">Berlaku untuk peminjaman baru.</small></div></form></div></div><?php endif; ?>
+  <div class="card mb-3"><div class="card-body pb-2"><h6 class="mb-1">Keterlambatan yang masih berjalan</h6><p class="text-xs text-muted">Nilai berikut masih berupa estimasi. Tagihan resmi dibuat ketika petugas mencatat pengembalian.</p></div><div class="table-responsive"><table class="table align-items-center mb-0"><thead><tr><th>Buku</th><?php if($isStaff): ?><th>Anggota</th><?php endif; ?><th>Batas kembali</th><th>Hari terlambat</th><th>Estimasi denda</th></tr></thead><tbody>
+  <?php if (!$overdueLoans || mysqli_num_rows($overdueLoans)===0): ?><tr><td colspan="5" class="text-center py-4 text-muted">Tidak ada peminjaman yang terlambat saat ini.</td></tr><?php else: while($row=mysqli_fetch_assoc($overdueLoans)): $days=(int)$row['hari_terlambat']; ?><tr><td class="text-sm font-weight-bold"><?= e($row['judul']) ?></td><?php if($isStaff): ?><td class="text-sm"><?= e($row['nama'] ?: $row['username']) ?></td><?php endif; ?><td class="text-sm"><?= e($row['tanggal_pengembalian']) ?></td><td><span class="badge bg-gradient-danger"><?= $days ?> hari</span></td><td class="text-sm font-weight-bold"><?= e(idr($days*$rate)) ?></td></tr><?php endwhile; endif; ?>
+  </tbody></table></div></div>
+  <div class="card"><div class="card-body pb-2"><h6 class="mb-1">Riwayat tagihan denda</h6><p class="text-xs text-muted">Pembayaran dicatat oleh petugas setelah pembayaran diterima secara langsung.</p></div><div class="table-responsive"><table class="table align-items-center mb-0"><thead><tr><th>Buku</th><?php if($isStaff): ?><th>Anggota</th><?php endif; ?><th>Hari</th><th>Tarif / hari</th><th>Total</th><th>Status</th><?php if($isStaff): ?><th>Aksi</th><?php endif; ?></tr></thead><tbody>
+  <?php if (!$fines || mysqli_num_rows($fines)===0): ?><tr><td colspan="7" class="text-center py-5 text-muted">Belum ada tagihan denda.</td></tr><?php else: while($fine=mysqli_fetch_assoc($fines)): $statusLabel=['belum_bayar'=>['Belum dibayar','warning'],'lunas'=>['Lunas','success'],'dibebaskan'=>['Dibebaskan','secondary']][$fine['status']] ?? ['Tidak diketahui','secondary']; ?><tr><td><p class="text-sm font-weight-bold mb-0"><?= e($fine['judul']) ?></p><small class="text-muted">Peminjaman #<?= (int)$fine['id_peminjaman'] ?></small></td><?php if($isStaff): ?><td class="text-sm"><?= e($fine['nama'] ?: $fine['username']) ?></td><?php endif; ?><td class="text-sm"><?= (int)$fine['hari_terlambat'] ?></td><td class="text-sm"><?= e(idr($fine['tarif_per_hari'])) ?></td><td class="text-sm font-weight-bold"><?= e(idr($fine['total_denda'])) ?></td><td><span class="badge bg-gradient-<?= e($statusLabel[1]) ?>"><?= e($statusLabel[0]) ?></span><?php if($fine['nama_petugas']): ?><small class="d-block text-muted mt-1">Petugas: <?= e($fine['nama_petugas']) ?></small><?php endif; ?></td><?php if($isStaff): ?><td><?php if($fine['status']==='belum_bayar'): ?><div class="d-flex gap-1"><form method="post" action="../pages/denda/aksi.php"><input type="hidden" name="csrf_token" value="<?= e(ensure_csrf_token()) ?>"><input type="hidden" name="aksi" value="lunas"><input type="hidden" name="id_denda" value="<?= (int)$fine['id_denda'] ?>"><button class="btn btn-sm btn-success mb-0" type="submit">Tandai lunas</button></form><form method="post" action="../pages/denda/aksi.php" onsubmit="return confirm('Bebaskan denda ini?')"><input type="hidden" name="csrf_token" value="<?= e(ensure_csrf_token()) ?>"><input type="hidden" name="aksi" value="bebaskan"><input type="hidden" name="id_denda" value="<?= (int)$fine['id_denda'] ?>"><button class="btn btn-sm btn-outline-secondary mb-0" type="submit">Bebaskan</button></form></div><?php else: ?><span class="text-xs text-muted">Selesai</span><?php endif; ?></td><?php endif; ?></tr><?php endwhile; endif; ?>
+  </tbody></table></div></div>
+</div>
